@@ -7,6 +7,7 @@ Out (stdout):
   {"type": "art", "key": str, "dataUrl": str}  album art for the current track
   {"type": "resolved", "id": str, "claudePid": int|null}
   {"type": "fullscreen", "value": bool}         the active window covers its whole monitor
+  {"type": "ctrl", "down": bool}                Ctrl pressed / released (anywhere)
   {"type": "log", "msg": str}
 
 In (stdin):
@@ -356,7 +357,18 @@ async def main():
                 log(f"fullscreen: {e}")
             await asyncio.sleep(1.0)
 
+    async def ctrl_watcher():
+        # The island is never the focused window, so it can't see key presses itself.
+        down = False
+        while True:
+            now_down = bool(user32.GetAsyncKeyState(0x11) & 0x8000)  # VK_CONTROL
+            if now_down != down:
+                down = now_down
+                emit({"type": "ctrl", "down": down})
+            await asyncio.sleep(0.05)
+
     poll_task = asyncio.create_task(poller())
+    ctrl_task = asyncio.create_task(ctrl_watcher())
 
     while True:
         line = await queue.get()
@@ -376,6 +388,7 @@ async def main():
             log(f"command {line[:80]}: {e}")
 
     poll_task.cancel()
+    ctrl_task.cancel()
 
 
 if __name__ == "__main__":

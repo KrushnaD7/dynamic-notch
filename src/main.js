@@ -23,6 +23,7 @@ function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {}
 }
 function saveSettings() {
+  if (process.argv.some((a) => a.startsWith('--capture='))) return; // test runs must not move the real island
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch {}
 }
 
@@ -33,10 +34,51 @@ let tray = null;
 let hiddenByUser = false;
 let fullscreenApp = false;
 
+// The island sits centred near the top of the window, so the window position is the island position.
+// settings.position = { x, y } of the window once the user has dragged it; null = home (top centre).
+const PANEL_W = 420;
+const SIDE_SLACK = (WIN_W - PANEL_W) / 2;  // window may hang off-screen by its transparent margin
+
+function homePosition() {
+  const { bounds } = screen.getPrimaryDisplay();
+  return { x: Math.round(bounds.x + (bounds.width - WIN_W) / 2), y: bounds.y };
+}
+
+function clampPosition({ x, y }) {
+  const display = screen.getDisplayNearestPoint({ x: Math.round(x + WIN_W / 2), y: Math.round(y + 20) });
+  const b = display.bounds, wa = display.workArea;
+  const cx = Math.min(Math.max(x, b.x - SIDE_SLACK), b.x + b.width - WIN_W + SIDE_SLACK);
+  // Keep room below the pill for the expanded panel.
+  const maxY = Math.max(b.y, wa.y + wa.height - WIN_H);
+  const cy = Math.min(Math.max(y, b.y), maxY);
+  return { x: Math.round(cx), y: Math.round(cy), display };
+}
+
 function placeWindow() {
   if (!win) return;
-  const { bounds } = screen.getPrimaryDisplay();
-  win.setBounds({ x: Math.round(bounds.x + (bounds.width - WIN_W) / 2), y: bounds.y, width: WIN_W, height: WIN_H });
+  const pos = settings.position ? clampPosition(settings.position) : homePosition();
+  win.setBounds({ x: pos.x, y: pos.y, width: WIN_W, height: WIN_H });
+}
+
+let dragOrigin = null;
+function dragMove(dx, dy) {
+  if (!win || !dragOrigin) return;
+  const pos = clampPosition({ x: dragOrigin.x + dx, y: dragOrigin.y + dy });
+  win.setBounds({ x: pos.x, y: pos.y, width: WIN_W, height: WIN_H });
+}
+function dragEnd() {
+  if (!win || !dragOrigin) return;
+  dragOrigin = null;
+  const [x, y] = win.getPosition();
+  const { display } = clampPosition({ x, y });
+  const b = display.bounds;
+  const offCentre = Math.abs(x + WIN_W / 2 - (b.x + b.width / 2));
+  // Dropped near the top centre: snap home. Near the top edge: stick to it.
+  if (display.id === screen.getPrimaryDisplay().id && offCentre < 48 && y - b.y < 40) settings.position = null;
+  else settings.position = { x, y: y - b.y < 24 ? b.y : y };
+  saveSettings();
+  placeWindow();
+  refreshTray();
 }
 
 function createWindow() {
@@ -145,6 +187,9 @@ function onHelperMessage(line) {
       fullscreenApp = !!msg.value;
       updateVisibility();
       break;
+    case 'ctrl':
+      send('ctrl', !!msg.down);
+      break;
     case 'log':
       console.log('[helper]', msg.msg);
       break;
@@ -179,6 +224,7 @@ function buildTrayMenu() {
     { label: 'Dynamic Island', enabled: false },
     { type: 'separator' },
     { label: hiddenByUser ? 'Show island' : 'Hide island', click: () => { hiddenByUser = !hiddenByUser; updateVisibility(); refreshTray(); } },
+    { label: 'Move back to top centre', enabled: !!settings.position, click: () => { settings.position = null; saveSettings(); placeWindow(); refreshTray(); } },
     { label: 'Test: show a "done" alert', click: () => store.demo() },
     { type: 'separator' },
     { label: 'Sounds', type: 'checkbox', checked: settings.sounds, click: (i) => { settings.sounds = i.checked; saveSettings(); send('settings', settings); } },
@@ -235,6 +281,9 @@ ipcMain.on('focus-session', (_e, id) => {
   if (s && s.pid) helperSend({ cmd: 'focus', pid: s.pid });
 });
 ipcMain.on('dismiss-session', (_e, id) => store.dismiss(id));
+ipcMain.on('drag-start', () => { if (win) { const [x, y] = win.getPosition(); dragOrigin = { x, y }; } });
+ipcMain.on('drag-move', (_e, d) => dragMove(Number(d.dx) || 0, Number(d.dy) || 0));
+ipcMain.on('drag-end', () => dragEnd());
 
 // ------------------------------------------------------------------ lifecycle
 

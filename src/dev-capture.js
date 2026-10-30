@@ -54,6 +54,38 @@ async function runCapture({ win, store, send, dir }) {
   store.changed();
   await js('window.__islandDebug.expand(true)');
   await shot('09-expanded-empty');
+
+  await js('window.__islandDebug.expand(false)');
+  await wait(600);
+  await dragTest({ win, send, js });
+}
+
+// Drives a mouse drag with synthetic input (screen-consistent while the window moves),
+// then a Ctrl-hold, and logs what happened.
+async function dragTest({ win, send, js }) {
+  const [x0, y0] = win.getPosition();
+  const start = { x: x0 + 280, y: y0 + 25 };       // centre of the compact pill, in screen DIP
+  const at = (sx, sy, type, extra = {}) => {
+    const [wx, wy] = win.getPosition();
+    win.webContents.sendInputEvent({ type, x: sx - wx, y: sy - wy, globalX: sx, globalY: sy, button: 'left', clickCount: 1, ...extra });
+  };
+  at(start.x, start.y, 'mouseMove');
+  await wait(100);
+  at(start.x, start.y, 'mouseDown');
+  for (let i = 1; i <= 10; i++) { at(start.x + i * 25, start.y + i * 12, 'mouseMove'); await wait(30); }
+  at(start.x + 250, start.y + 120, 'mouseUp');
+  await wait(400);
+  const [x1, y1] = win.getPosition();
+  console.log(`[drag] window moved by (${x1 - x0}, ${y1 - y0}); expected about (250, 120)`);
+
+  // Ctrl held with the mouse over the pill -> ghost.
+  at(start.x + 250, start.y + 120, 'mouseMove');
+  send('ctrl', true);
+  await wait(200);
+  console.log(`[ctrl] down -> ghost=${await js("document.getElementById('island').classList.contains('ghost')")}`);
+  send('ctrl', false);
+  await wait(200);
+  console.log(`[ctrl] up   -> ghost=${await js("document.getElementById('island').classList.contains('ghost')")}`);
 }
 
 module.exports = { runCapture };

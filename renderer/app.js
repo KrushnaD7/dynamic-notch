@@ -159,6 +159,7 @@
       html = `<div class="empty"><b>Nothing playing</b><br>Play music anywhere, or start <b>claude</b> in a terminal —<br>it will show up here.</div>`;
     }
 
+    html += '<div class="hint">Drag to move · hold <kbd>Ctrl</kbd> to click through</div>';
     const el = $('expanded');
     el.innerHTML = html;
     return { w: 420, h: Math.min(el.offsetHeight, 440) };
@@ -320,20 +321,26 @@
 
   // ---------------------------------------------------------------- interaction
 
+  // Hover opens the panel after a short pause, so sweeping the mouse past doesn't pop it open.
+  const HOVER_OPEN_MS = 380;
   let hoverTimer = null;
-  island.addEventListener('mouseenter', () => {
+  const drag = { active: false, moved: false, sx: 0, sy: 0, justDragged: false };
+
+  function onEnter() {
+    if (state.hovering) return;
     state.hovering = true;
     window.island.setInteractive(true);
     clearTimeout(hoverTimer);
     hoverTimer = setTimeout(() => {
-      if (state.hovering && !state.toast && !state.expanded) {
+      if (state.hovering && !state.toast && !state.expanded && !drag.moved && !ghost) {
         state.expanded = true;
         state.seenAt = Date.now();
         render();
       }
-    }, 140);
-  });
-  island.addEventListener('mouseleave', () => {
+    }, HOVER_OPEN_MS);
+  }
+  function onLeave() {
+    if (!state.hovering || drag.active) return;
     state.hovering = false;
     window.island.setInteractive(false);
     clearTimeout(hoverTimer);
@@ -342,9 +349,81 @@
       if (state.expanded) { state.expanded = false; render(); }
       if (state.toast) armToastTimer();
     }, 320);
+  }
+  island.addEventListener('mouseenter', () => { if (ctrlDown) setGhost(true); else onEnter(); });
+  island.addEventListener('mouseleave', onLeave);
+
+  // Hold Ctrl over the island: it fades out and clicks go through to whatever is behind it.
+  // Ctrl state comes from the helper (we are never the focused window); the mouse position from
+  // the moves Electron forwards while the window ignores the mouse.
+  let ghost = false;
+  let ctrlDown = false;
+  const mouse = { x: -1, y: -1 };
+  function overIsland(p = mouse) {
+    const r = island.getBoundingClientRect();
+    return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+  }
+  function setGhost(on) {
+    if (ghost === on) return;
+    ghost = on;
+    island.classList.toggle('ghost', on);
+    if (on) {
+      state.hovering = false;
+      clearTimeout(hoverTimer);
+      window.island.setInteractive(false);
+      if (state.expanded) { state.expanded = false; render(); }
+    }
+  }
+  function syncGhost() {
+    if (drag.active) return;
+    const over = overIsland();
+    if (ctrlDown && over) setGhost(true);
+    else if (ghost) {
+      setGhost(false);
+      if (over) onEnter();
+    }
+  }
+  document.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; syncGhost(); });
+  document.addEventListener('mouseleave', () => { mouse.x = mouse.y = -1; syncGhost(); });
+  window.island.on('ctrl', (down) => { ctrlDown = down; syncGhost(); });
+
+  // Drag the pill to move it. A press that moves less than a few pixels is still a click.
+  island.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button, [data-seek]')) return;
+    drag.active = true; drag.moved = false;
+    drag.sx = e.screenX; drag.sy = e.screenY;
+    island.setPointerCapture(e.pointerId);
   });
+  island.addEventListener('pointermove', (e) => {
+    if (!drag.active) return;
+    const dx = e.screenX - drag.sx, dy = e.screenY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      clearTimeout(hoverTimer);
+      island.classList.add('dragging');
+      window.island.dragStart();
+      if (state.expanded) { state.expanded = false; render(); }
+    }
+    window.island.dragMove(dx, dy);
+  });
+  function endDrag(e) {
+    if (!drag.active) return;
+    drag.active = false;
+    if (island.hasPointerCapture(e.pointerId)) island.releasePointerCapture(e.pointerId);
+    if (drag.moved) {
+      drag.moved = false;
+      drag.justDragged = true;       // swallow the click that follows the drop
+      setTimeout(() => { drag.justDragged = false; }, 50);
+      island.classList.remove('dragging');
+      window.island.dragEnd();
+    }
+  }
+  island.addEventListener('pointerup', endDrag);
+  island.addEventListener('pointercancel', endDrag);
 
   island.addEventListener('click', (e) => {
+    if (drag.justDragged) return;
     const mediaBtn = e.target.closest('[data-media]');
     if (mediaBtn) {
       window.island.media(mediaBtn.dataset.media);
