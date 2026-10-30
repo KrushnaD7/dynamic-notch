@@ -10,6 +10,7 @@
   --done: #34c759;
   --done-soft: rgba(52, 199, 89, 0.16);
   --accent: #f5f5f7;               /* overwritten from album art */
+  --accent-rgb: 245, 245, 247;
   --spring: cubic-bezier(0.32, 1.28, 0.48, 1);
   --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
 }
@@ -62,6 +63,16 @@ html, body {
   color: var(--faint);
 }
 .hint kbd { font: inherit; font-weight: 600; color: var(--muted); }
+
+/* Album colour glow; --glow (0..1) follows the bass when the visualizer is on. */
+#island { --glow: 0.35; }
+#island.glow {
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(var(--accent-rgb), calc(0.12 + var(--glow) * 0.35)),
+    0 0 calc(8px + var(--glow) * 26px) rgba(var(--accent-rgb), calc(0.18 + var(--glow) * 0.5));
+  transition: width 0.55s var(--spring), height 0.55s var(--spring), border-radius 0.55s var(--spring), opacity 0.4s var(--ease);
+}
 
 #island.attention {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35), 0 0 0 1.5px rgba(217, 119, 87, 0.75), 0 0 22px rgba(217, 119, 87, 0.45);

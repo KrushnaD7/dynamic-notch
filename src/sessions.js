@@ -80,11 +80,12 @@ function isAlive(pid) {
 }
 
 class SessionStore {
-  constructor({ onChange, onToast, resolvePid }) {
+  constructor({ onChange, onToast, resolvePid, onTurn = () => {} }) {
     this.sessions = new Map();
     this.onChange = onChange;
     this.onToast = onToast;
     this.resolvePid = resolvePid;
+    this.onTurn = onTurn;          // a finished Claude turn, for the daily recap
     this.pending = null;
   }
 
@@ -113,6 +114,8 @@ class SessionStore {
         state: 'idle', detail: 'Ready', prompt: '', lastMessage: '',
         turnStartedAt: null, finishedAt: null, lastDuration: null,
         updatedAt: Date.now(), pid: null,
+        // Background runs (`claude -p`) report interactive=false; older hook versions send nothing.
+        interactive: !(payload._island && payload._island.interactive === false),
       };
       this.sessions.set(id, s);
     }
@@ -172,6 +175,12 @@ class SessionStore {
         break;
       }
 
+      case 'PermissionRequest':
+        if (!s.turnStartedAt) s.turnStartedAt = now;
+        const desc = payload.tool_input && payload.tool_input.description;
+        this.needsAttention(s, `Wants to use ${payload.tool_name}${desc ? `: ${oneLine(desc, 60)}` : ''}`, wasAttention, true);
+        break;
+
       case 'PostToolUse':
         if (!s.turnStartedAt) s.turnStartedAt = now;
         s.state = 'working';
@@ -183,8 +192,10 @@ class SessionStore {
         const message = oneLine(payload.message, 90);
         if (type === 'idle_prompt' || /waiting for your input/i.test(message)) {
           if (s.state !== 'working') { s.state = 'waiting'; s.detail = 'Waiting for your next message'; }
-        } else if (type === 'auth_success') {
+        } else if (type === 'auth_success' || type.startsWith('quota_') || type === 'elicitation_complete') {
           // nothing to show
+        } else if (type === 'permission_prompt' && wasAttention) {
+          // already showing the (more specific) PermissionRequest
         } else {
           this.needsAttention(s, message || 'Needs your attention', wasAttention);
         }
@@ -201,10 +212,12 @@ class SessionStore {
         s.lastMessage = oneLine(text, 160);
         s.detail = 'Finished';
         this.onToast({
-          kind: 'done', sessionId: id, project: s.project, account: s.account,
+          kind: 'done', source: 'claude', sessionId: id, project: s.project, account: s.account,
+          interactive: s.interactive,
           title: `${s.project} is done`, subtitle: `Took ${formatDuration(s.lastDuration)}`,
           text: s.lastMessage, at: now,
         });
+        this.onTurn({ account: s.account, project: s.project, cwd: s.cwd, start: started, end: now, interactive: s.interactive });
         break;
       }
 
@@ -214,13 +227,13 @@ class SessionStore {
     this.changed();
   }
 
-  needsAttention(s, message, wasAttention) {
+  needsAttention(s, message, wasAttention, permission = false) {
     s.state = 'attention';
     s.detail = message;
     if (!wasAttention) {
       this.onToast({
-        kind: 'attention', sessionId: s.id, project: s.project, account: s.account,
-        title: `${s.project} needs you`, subtitle: message, text: '', at: Date.now(),
+        kind: 'attention', source: s.kind, sessionId: s.id, project: s.project, account: s.account,
+        permission, title: `${s.project} needs you`, subtitle: message, text: '', at: Date.now(),
       });
     }
   }
@@ -236,11 +249,12 @@ class SessionStore {
     const now = Date.now();
     if (!s) {
       s = { id, kind: 'activity', project: a.title || a.id, account: a.source || '', state: 'working',
-        detail: '', prompt: '', lastMessage: '', turnStartedAt: now, finishedAt: null, lastDuration: null,
-        updatedAt: now, pid: null };
+        detail: '', prompt: '', lastMessage: '', turnStartedAt: a.startedAt || now, finishedAt: null, lastDuration: null,
+        updatedAt: now, pid: null, icon: a.icon || 'bolt', url: a.url || null };
       this.sessions.set(id, s);
     }
     if (a.title) s.project = a.title;
+    if (a.url) s.url = a.url;
     s.detail = a.detail || s.detail;
     s.progress = typeof a.progress === 'number' ? Math.max(0, Math.min(1, a.progress)) : s.progress;
     s.updatedAt = now;
@@ -249,7 +263,8 @@ class SessionStore {
       s.state = 'done';
       s.finishedAt = now;
       s.lastDuration = now - (s.turnStartedAt || now);
-      this.onToast({ kind: 'done', sessionId: id, project: s.project, title: `${s.project} is done`,
+      this.onToast({ kind: 'done', source: 'activity', icon: s.icon, sessionId: id, project: s.project,
+        title: a.doneTitle || `${s.project} is done`,
         subtitle: a.detail || `Took ${formatDuration(s.lastDuration)}`, text: '', at: now });
       setTimeout(() => { if (this.sessions.get(id) === s && s.state === 'done') { this.sessions.delete(id); this.changed(); } }, ACTIVITY_DONE_MS);
     } else if (state === 'attention' && s.state !== 'attention') {

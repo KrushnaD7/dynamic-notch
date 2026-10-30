@@ -8,10 +8,10 @@ Set-Location $root
 Write-Host '1/4  Installing Electron...'
 npm install --no-fund --no-audit | Out-Null
 
-Write-Host '2/4  Installing Python media packages...'
+Write-Host '2/4  Installing Python packages (media controls, beat visualizer)...'
 python -m pip install --quiet -r helper\requirements.txt
 
-Write-Host '3/4  Connecting Claude Code (adds hooks to every account''s settings.json; backups saved as *.island-backup)...'
+Write-Host '3/4  Connecting Claude Code (hooks + usage status line in every account''s settings.json; backups saved as *.island-backup)...'
 node scripts\make-icon.js | Out-Null
 node scripts\hooks.js install
 
@@ -30,6 +30,14 @@ foreach ($dir in $targets) {
   $lnk.Description = 'Dynamic Island: music + Claude Code status'
   $lnk.Save()
 }
+# Explorer right-click > Send to > Dynamic Island (parks files on the shelf).
+$send = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('SendTo')) 'Dynamic Island.lnk'))
+$send.TargetPath = 'wscript.exe'
+$send.Arguments = '"' + (Join-Path $root 'Send to Island.vbs') + '"'
+$send.WorkingDirectory = $root
+$send.IconLocation = (Join-Path $root 'assets\icon.ico')
+$send.Description = 'Park on the Dynamic Island shelf'
+$send.Save()
 
 Write-Host ''
 Write-Host 'Done. Start it from the "Dynamic Island" shortcut. Right-click its tray icon for options'

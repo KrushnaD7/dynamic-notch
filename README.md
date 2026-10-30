@@ -1,43 +1,55 @@
 # Dynamic Island for Windows
 
-A black pill at the top of your screen, like the iPhone's Dynamic Island. It shows:
+A black pill at the top of your screen, like the iPhone's Dynamic Island. When nothing is happening it shrinks to a small sliver. Hover over it to open the panel, which has four tabs: **Now · Shelf · Launch · Today**.
 
-- **Music**: whatever is playing (Spotify, YouTube in a browser, Media Player and so on), with album art, play/pause, next, previous and a seek bar.
-- **Claude Code**: every running Claude session, across all your accounts (`main`, `CSMSS-ERP`, `Tayade-Sir`).
-  - **Working**: the spinning orange logo, what Claude is doing right now ("Editing app.ts") and a timer.
-  - **Needs you**: a permission prompt, a question or a plan to approve. The pill glows orange, plays a ping and shows which project it is. This comes first, ahead of everything else.
-  - **Done**: a card slides out saying "*project* is done · took 2m 13s" with Claude's last message and a soft chime. A green tick stays on the pill until you look.
-- **Any other process**: wrap a command and the island tells you when it finishes (see below).
+## What it does
 
-Hover over the pill to open the full panel. Click a Claude session (or a "done" card) to jump to its terminal.
+**Claude Code** (all your accounts: `main`, `CSMSS-ERP`, `Tayade-Sir`)
+- **Working**: the spinning orange logo, what Claude is doing right now and a timer.
+- **Permission needed**: **Allow / Always / Deny** buttons right in the island. The terminal prompt still shows at the same time, and whichever you answer first wins.
+- **Done**: a card plus a spoken alert: "*Flowmatic* is done, boss." Pick the voice from the tray. Background `claude -p` runs stay silent.
+- **Usage meters**: 5-hour and weekly limits for each account (Launch tab). You get a warning at 80% and 95%, along with the account that has the most room left. The same numbers appear in Claude's status line.
 
-## Setup (one time)
+**Music**
+- Album art, play/pause/next/previous and a seek bar.
+- **Live lyrics** in sync with the song (from the free LRCLIB service; only the song title and artist are sent).
+- **Real beat visualizer**: the bars follow the actual sound from your speakers.
+- **Album colour glow** that pulses with the bass.
+
+**Productivity**
+- **Deploy watcher**: Railway and Vercel deploys of your GitHub repos show as "Deploying…", followed by a ✅ or ❌ card. Click to open the logs. It uses your `gh` login.
+- **Shelf**: drop files on the island to park them, then drag them back out into any app. You can also right-click a file → **Send to → Dynamic Island**.
+- **Launch**: start Claude on any account in any recent project with one click. "most room" marks the account with the most usage left.
+- **Today**: Claude busy time, tasks, top projects, longest task, songs and deploys. A recap card pops up at 22:30.
+
+**Moving it**: drag it anywhere. Bump it into a screen edge and it flies back home. Hold **Ctrl** over it to click through to whatever is behind it.
+
+## Setup (one time, or again after updating)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File setup.ps1
 ```
 
-This installs everything, connects Claude Code and creates a **Dynamic Island** shortcut on your Desktop and in the Start Menu. Restart any Claude sessions that are already open, because only new sessions pick up the connection.
-
-Right-click the tray icon for these options: hide/show, sounds, hide over full-screen apps, **Start with Windows**, a test alert and quit.
+Then restart any Claude sessions that are already open. The tray icon (right-click) has every on/off switch.
 
 ## Show any process in the island
 
 ```powershell
 node scripts/island.js run "Backend build" -- npm run build
+node scripts/island.js shelf report.pdf
 ```
-
-The island shows "Backend build" as working. When it finishes you get a done card, or a "needs you" alert if it failed.
 
 ## How it works
 
 | Piece | What it does |
 |---|---|
-| `hooks/island-hook.js` | Claude Code runs it on every event (prompt sent, tool used, permission needed, finished). It forwards the event to the island on `127.0.0.1:47823`. If the island is off, it silently does nothing. |
-| `src/sessions.js` | Turns those events into working / needs you / done for each session. |
-| `helper/native_helper.py` | Reads Windows' "now playing" info, sends media keys, finds the terminal window behind a session and detects full-screen apps. |
+| `hooks/island-hook.js` | Claude Code runs it on every event. For permission requests it waits for your island answer (30 min in a terminal, 45 s for background runs). |
+| `hooks/island-statusline.js` | Claude's status line: forwards your usage % to the island and prints it in the terminal. |
+| `src/sessions.js`, `src/permissions.js` | Session states (working / needs you / done) and open permission questions. |
+| `src/usage.js`, `src/deploys.js`, `src/recap.js`, `src/shelf.js`, `src/lyrics.js`, `src/launcher.js` | One file per feature. |
+| `helper/native_helper.py` | Windows media session, speaker loopback levels, terminal focus, full-screen / Ctrl / mouse detection. |
 | `src/main.js`, `renderer/` | The overlay window, the tray and the animations. |
 
 Remove the Claude connection with `node scripts/hooks.js uninstall`. Your settings files are backed up as `settings.json.island-backup`.
 
-Developer screenshots: `node_modules\electron\dist\electron.exe . --capture=<folder>` saves a PNG of every island state.
+Developer screenshots: `node_modules\electron\dist\electron.exe . --capture=<folder>` walks through every state, using a temporary data folder.

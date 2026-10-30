@@ -8,6 +8,8 @@ Out (stdout):
   {"type": "resolved", "id": str, "claudePid": int|null}
   {"type": "fullscreen", "value": bool}         the active window covers its whole monitor
   {"type": "ctrl", "down": bool}                Ctrl pressed / released (anywhere)
+  {"type": "lbutton", "down": bool}             left mouse button pressed / released (anywhere)
+  {"type": "levels", "v": [5 floats 0..1]}      live sound levels, bass -> treble, while music plays
   {"type": "log", "msg": str}
 
 In (stdin):
@@ -15,6 +17,7 @@ In (stdin):
   {"cmd": "seek", "seconds": float}
   {"cmd": "resolve", "id": str, "pid": int}     find the claude.exe above a hook process
   {"cmd": "focus", "pid": int}                  bring the window hosting this process forward
+  {"cmd": "visualizer", "on": bool}             listen to the speakers for the beat visualizer
 """
 import asyncio
 import base64
@@ -24,6 +27,7 @@ import datetime
 import json
 import sys
 import threading
+import time
 
 from winrt.windows.media.control import (
     GlobalSystemMediaTransportControlsSessionManager as SessionManager,
@@ -323,6 +327,63 @@ class Media:
         await self.poll()
 
 
+# ---------------------------------------------------------------- audio levels (visualizer)
+
+class AudioLevels:
+    """Listens to what the speakers play (WASAPI loopback) and emits 5 band levels ~30x a second.
+
+    Runs only while music is playing. Each band has its own slowly decaying peak, so quiet songs
+    still move the bars."""
+
+    BANDS = [(40, 150), (150, 500), (500, 1800), (1800, 5000), (5000, 14000)]
+    RATE = 48000
+    BLOCK = 1600  # ~33 ms
+
+    def __init__(self):
+        self.enabled = False
+        self.ok = True
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        try:
+            import warnings
+            warnings.filterwarnings("ignore")
+            import numpy as np
+            import soundcard as sc
+        except Exception as e:
+            log(f"visualizer off (soundcard/numpy missing): {e}")
+            self.ok = False
+            return
+        freqs = np.fft.rfftfreq(self.BLOCK, 1.0 / self.RATE)
+        masks = [(freqs >= lo) & (freqs < hi) for lo, hi in self.BANDS]
+        window = np.hanning(self.BLOCK)
+        while True:
+            if not self.enabled:
+                time.sleep(0.3)
+                continue
+            try:
+                speaker = sc.default_speaker()
+                mic = sc.get_microphone(id=str(speaker.name), include_loopback=True)
+                peaks = np.full(len(self.BANDS), 1e-3)
+                started = time.time()
+                with mic.recorder(samplerate=self.RATE, blocksize=self.BLOCK) as rec:
+                    while self.enabled and time.time() - started < 15:  # re-open now and then: default device may change
+                        data = rec.record(numframes=self.BLOCK)
+                        mono = data.mean(axis=1) if data.ndim > 1 else data
+                        if len(mono) < self.BLOCK:
+                            continue
+                        spec = np.abs(np.fft.rfft(mono[: self.BLOCK] * window))
+                        bands = np.array([spec[m].mean() if m.any() else 0.0 for m in masks])
+                        peaks = np.maximum(peaks * 0.995, bands)
+                        levels = np.clip(bands / np.maximum(peaks, 1e-3), 0, 1) ** 0.8
+                        if bands.max() < 1e-4:
+                            levels[:] = 0
+                        emit({"type": "levels", "v": [round(float(x), 2) for x in levels]})
+            except Exception as e:
+                log(f"visualizer: {e}")
+                time.sleep(2)
+
+
 # ---------------------------------------------------------------- main loop
 
 async def main():
@@ -337,9 +398,11 @@ async def main():
         loop.call_soon_threadsafe(queue.put_nowait, None)
 
     threading.Thread(target=reader, daemon=True).start()
+    visualizer_on = [True]
 
     media = Media()
     await media.start()
+    audio = AudioLevels()
 
     async def poller():
         fullscreen = None
@@ -348,6 +411,8 @@ async def main():
                 await media.poll()
             except Exception as e:
                 log(f"poll: {e}")
+            last = media.last_sent
+            audio.enabled = bool(visualizer_on[0] and last and last[0] and last[0].get("playing"))
             try:
                 now_fs = foreground_is_fullscreen()
                 if now_fs != fullscreen:
@@ -359,12 +424,15 @@ async def main():
 
     async def ctrl_watcher():
         # The island is never the focused window, so it can't see key presses itself.
-        down = False
+        # The left button matters too: a file dragged from Explorer needs the island to accept drops.
+        state = {0x11: False, 0x01: False}  # VK_CONTROL, VK_LBUTTON
+        names = {0x11: "ctrl", 0x01: "lbutton"}
         while True:
-            now_down = bool(user32.GetAsyncKeyState(0x11) & 0x8000)  # VK_CONTROL
-            if now_down != down:
-                down = now_down
-                emit({"type": "ctrl", "down": down})
+            for vk in state:
+                now_down = bool(user32.GetAsyncKeyState(vk) & 0x8000)
+                if now_down != state[vk]:
+                    state[vk] = now_down
+                    emit({"type": names[vk], "down": now_down})
             await asyncio.sleep(0.05)
 
     poll_task = asyncio.create_task(poller())
@@ -384,6 +452,8 @@ async def main():
                       "claudePid": find_claude_pid(int(msg.get("pid") or 0))})
             elif cmd == "focus":
                 focus_process_window(int(msg.get("pid") or 0))
+            elif cmd == "visualizer":
+                visualizer_on[0] = bool(msg.get("on"))
         except Exception as e:
             log(f"command {line[:80]}: {e}")
 
