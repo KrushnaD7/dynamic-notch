@@ -175,7 +175,6 @@ function trayIcon() {
 }
 
 function buildTrayMenu() {
-  const login = app.getLoginItemSettings({ path: process.execPath, args: [ROOT] });
   return Menu.buildFromTemplate([
     { label: 'Dynamic Island', enabled: false },
     { type: 'separator' },
@@ -184,13 +183,31 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: 'Sounds', type: 'checkbox', checked: settings.sounds, click: (i) => { settings.sounds = i.checked; saveSettings(); send('settings', settings); } },
     { label: 'Hide over full-screen apps', type: 'checkbox', checked: settings.hideInFullscreen, click: (i) => { settings.hideInFullscreen = i.checked; saveSettings(); updateVisibility(); } },
-    { label: 'Start with Windows', type: 'checkbox', checked: login.openAtLogin, click: (i) => {
-      app.setLoginItemSettings({ openAtLogin: i.checked, path: process.execPath, args: [ROOT] });
-    } },
+    { label: 'Start with Windows', type: 'checkbox', checked: fs.existsSync(startupShortcut()), click: (i) => setStartWithWindows(i.checked) },
     { type: 'separator' },
     { label: 'Clear finished Claude sessions', click: () => store.clearIdle() },
     { label: 'Quit', click: () => app.quit() },
   ]);
+}
+
+// "Start with Windows" = a shortcut to Start Island.vbs in the user's Startup folder
+// (visible and switchable in Task Manager > Startup apps).
+const startupShortcut = () => path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Dynamic Island.lnk');
+
+function setStartWithWindows(on) {
+  const lnk = startupShortcut();
+  if (!on) { try { fs.unlinkSync(lnk); } catch {} return; }
+  const q = (s) => `'${s.replace(/'/g, "''")}'`;
+  const ps = [
+    `$s = (New-Object -ComObject WScript.Shell).CreateShortcut(${q(lnk)})`,
+    `$s.TargetPath = 'wscript.exe'`,
+    `$s.Arguments = ${q(`"${path.join(ROOT, 'Start Island.vbs')}"`)}`,
+    `$s.WorkingDirectory = ${q(ROOT)}`,
+    `$s.IconLocation = ${q(path.join(ROOT, 'assets', 'icon.ico'))}`,
+    `$s.Save()`,
+  ].join('; ');
+  spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true })
+    .on('exit', () => refreshTray());
 }
 
 function refreshTray() { if (tray) tray.setContextMenu(buildTrayMenu()); }
