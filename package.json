@@ -1,0 +1,15 @@
+{
+  "name": "dynamic-island",
+  "version": "1.0.0",
+  "description": "A Dynamic Island for Windows: music controls and live Claude Code session status.",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "hooks:install": "node scripts/hooks.js install",
+    "hooks:uninstall": "node scripts/hooks.js uninstall"
+  },
+  "devDependencies": {
+    "electron": "^45.1.0"
+  }
+}
