@@ -47,7 +47,7 @@ html, body {
     opacity 0.4s var(--ease);
   cursor: default;
 }
-#island[data-empty="true"].mode-compact { opacity: 0.88; }
+#island[data-empty="true"].mode-compact { opacity: 0.72; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25); }
 
 /* Ctrl held: almost invisible, clicks pass through (see app.js). */
 #island.ghost { opacity: 0.12 !important; pointer-events: none; transition-duration: 0.15s; }

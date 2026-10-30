@@ -5,7 +5,7 @@ const path = require('path');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function runCapture({ win, store, send, dir }) {
+async function runCapture({ win, store, send, drag, dir }) {
   fs.mkdirSync(dir, { recursive: true });
   const shot = async (name) => {
     await wait(900); // let the morph animation settle
@@ -57,35 +57,36 @@ async function runCapture({ win, store, send, dir }) {
 
   await js('window.__islandDebug.expand(false)');
   await wait(600);
-  await dragTest({ win, send, js });
+  await dragTest({ win, drag });
 }
 
-// Drives a mouse drag with synthetic input (screen-consistent while the window moves),
-// then a Ctrl-hold, and logs what happened.
-async function dragTest({ win, send, js }) {
-  const [x0, y0] = win.getPosition();
-  const start = { x: x0 + 280, y: y0 + 25 };       // centre of the compact pill, in screen DIP
-  const at = (sx, sy, type, extra = {}) => {
-    const [wx, wy] = win.getPosition();
-    win.webContents.sendInputEvent({ type, x: sx - wx, y: sy - wy, globalX: sx, globalY: sy, button: 'left', clickCount: 1, ...extra });
+// Exercises the drag logic in the main process directly (synthetic mouse input gets mixed up
+// with the real cursor whenever it is over the window). pill = the compact pill's size.
+async function dragTest({ win, drag }) {
+  const { screen } = require('electron');
+  const b = screen.getPrimaryDisplay().bounds;
+  const home = { x: Math.round(b.x + (b.width - 560) / 2), y: b.y };
+  const pill = { w: 76, h: 20 };
+  const glide = () => wait(450);
+  const pos = () => win.getPosition();
+  const run = async (from, steps, dx, dy) => {
+    win.setBounds({ ...from, width: 560, height: 460 });
+    drag.dragStart();
+    for (let i = 1; i <= steps; i++) drag.dragMove((dx * i) / steps, (dy * i) / steps, pill);
+    drag.dragEnd();
+    await glide();
+    return pos();
   };
-  at(start.x, start.y, 'mouseMove');
-  await wait(100);
-  at(start.x, start.y, 'mouseDown');
-  for (let i = 1; i <= 10; i++) { at(start.x + i * 25, start.y + i * 12, 'mouseMove'); await wait(30); }
-  at(start.x + 250, start.y + 120, 'mouseUp');
-  await wait(400);
-  const [x1, y1] = win.getPosition();
-  console.log(`[drag] window moved by (${x1 - x0}, ${y1 - y0}); expected about (250, 120)`);
+  const report = (name, [x, y], want) =>
+    console.log(`[${name}] ended at (${x}, ${y}); want ${want.label} (${want.x}, ${want.y}) -> ${x === want.x && y === want.y ? 'PASS' : 'FAIL'}`);
 
-  // Ctrl held with the mouse over the pill -> ghost.
-  at(start.x + 250, start.y + 120, 'mouseMove');
-  send('ctrl', true);
-  await wait(200);
-  console.log(`[ctrl] down -> ghost=${await js("document.getElementById('island').classList.contains('ghost')")}`);
-  send('ctrl', false);
-  await wait(200);
-  console.log(`[ctrl] up   -> ghost=${await js("document.getElementById('island').classList.contains('ghost')")}`);
+  const mid = { x: home.x, y: b.y + 200 };
+  report('drop in middle', await run(home, 10, 0, 200), { ...mid, label: 'stays put' });
+  for (const [edge, dx, dy] of [['left', -3000, 0], ['right', 3000, 0], ['bottom', 0, 3000], ['top', 0, -3000]]) {
+    report(`bump ${edge}`, await run(mid, 30, dx, dy), { ...home, label: 'home' });
+  }
+  report('slide along top from home', await run(home, 10, 300, 0), { x: home.x + 300, y: home.y, label: 'moved, not home' });
+  report('drop near top centre', await run({ x: home.x + 200, y: b.y + 100 }, 10, -190, -95), { ...home, label: 'snap home' });
 }
 
 module.exports = { runCapture };

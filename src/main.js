@@ -44,13 +44,25 @@ function homePosition() {
   return { x: Math.round(bounds.x + (bounds.width - WIN_W) / 2), y: bounds.y };
 }
 
+const ISLAND_TOP = 8;  // px from the window top to the pill (renderer/style.css #island top)
+
+// Where the window may rest: the expanded panel must fit on screen.
 function clampPosition({ x, y }) {
   const display = screen.getDisplayNearestPoint({ x: Math.round(x + WIN_W / 2), y: Math.round(y + 20) });
   const b = display.bounds, wa = display.workArea;
   const cx = Math.min(Math.max(x, b.x - SIDE_SLACK), b.x + b.width - WIN_W + SIDE_SLACK);
-  // Keep room below the pill for the expanded panel.
   const maxY = Math.max(b.y, wa.y + wa.height - WIN_H);
   const cy = Math.min(Math.max(y, b.y), maxY);
+  return { x: Math.round(cx), y: Math.round(cy), display };
+}
+
+// Where the window may go while dragging: far enough for the pill itself to touch every edge.
+function dragClamp({ x, y }, pill) {
+  const display = screen.getDisplayNearestPoint({ x: Math.round(x + WIN_W / 2), y: Math.round(y + 20) });
+  const b = display.bounds, wa = display.workArea;
+  const side = (WIN_W - pill.w) / 2;
+  const cx = Math.min(Math.max(x, b.x - side), b.x + b.width - WIN_W + side);
+  const cy = Math.min(Math.max(y, b.y), wa.y + wa.height - ISLAND_TOP - pill.h);
   return { x: Math.round(cx), y: Math.round(cy), display };
 }
 
@@ -60,24 +72,75 @@ function placeWindow() {
   win.setBounds({ x: pos.x, y: pos.y, width: WIN_W, height: WIN_H });
 }
 
+let glide = null;
+function glideTo({ x, y }, ms = 340) {
+  if (!win) return;
+  clearInterval(glide);
+  const [sx, sy] = win.getPosition();
+  const t0 = Date.now();
+  glide = setInterval(() => {
+    if (!win) { clearInterval(glide); return; }
+    const t = Math.min(1, (Date.now() - t0) / ms);
+    const e = 1 - Math.pow(1 - t, 3);
+    win.setBounds({ x: Math.round(sx + (x - sx) * e), y: Math.round(sy + (y - sy) * e), width: WIN_W, height: WIN_H });
+    if (t >= 1) { clearInterval(glide); glide = null; }
+  }, 16);
+}
+
+function goHome() {
+  settings.position = null;
+  saveSettings();
+  glideTo(homePosition());
+  refreshTray();
+}
+
+// An edge only counts once the pill has been away from it during this drag, so a drag that
+// starts at home (touching the top) can still slide sideways along the top.
+const EDGE_ARM = 40;
 let dragOrigin = null;
-function dragMove(dx, dy) {
+function dragStart() {
+  if (!win) return;
+  clearInterval(glide); glide = null;
+  const [x, y] = win.getPosition();
+  dragOrigin = { x, y, armed: { left: false, right: false, top: false, bottom: false } };
+}
+function dragMove(dx, dy, pill) {
   if (!win || !dragOrigin) return;
-  const pos = clampPosition({ x: dragOrigin.x + dx, y: dragOrigin.y + dy });
+  const pos = dragClamp({ x: dragOrigin.x + dx, y: dragOrigin.y + dy }, pill);
   win.setBounds({ x: pos.x, y: pos.y, width: WIN_W, height: WIN_H });
+
+  const b = pos.display.bounds, wa = pos.display.workArea;
+  const left = pos.x + (WIN_W - pill.w) / 2;
+  const top = pos.y + ISLAND_TOP;
+  const gap = {
+    left: left - b.x,
+    right: b.x + b.width - (left + pill.w),
+    top: pos.y - b.y,
+    bottom: wa.y + wa.height - (top + pill.h),
+  };
+  for (const edge of Object.keys(gap)) {
+    if (gap[edge] > EDGE_ARM) dragOrigin.armed[edge] = true;
+    if (dragOrigin.armed[edge] && gap[edge] <= 2) {
+      // Bumped an edge: drop it and send it home.
+      dragOrigin = null;
+      send('drag-cancel');
+      goHome();
+      return;
+    }
+  }
 }
 function dragEnd() {
   if (!win || !dragOrigin) return;
   dragOrigin = null;
-  const [x, y] = win.getPosition();
-  const { display } = clampPosition({ x, y });
+  const [wx, wy] = win.getPosition();
+  const { x, y, display } = clampPosition({ x: wx, y: wy });
   const b = display.bounds;
   const offCentre = Math.abs(x + WIN_W / 2 - (b.x + b.width / 2));
-  // Dropped near the top centre: snap home. Near the top edge: stick to it.
-  if (display.id === screen.getPrimaryDisplay().id && offCentre < 48 && y - b.y < 40) settings.position = null;
-  else settings.position = { x, y: y - b.y < 24 ? b.y : y };
+  // Dropped near the top centre: snap home. Otherwise settle where the panel still fits.
+  if (display.id === screen.getPrimaryDisplay().id && offCentre < 48 && y - b.y < 40) { goHome(); return; }
+  settings.position = { x, y: y - b.y < 24 ? b.y : y };
   saveSettings();
-  placeWindow();
+  glideTo(settings.position, 220);
   refreshTray();
 }
 
@@ -104,7 +167,7 @@ function createWindow() {
     const capture = process.argv.find((a) => a.startsWith('--capture='));
     if (capture) {
       require('./dev-capture')
-        .runCapture({ win, store, send, dir: capture.slice('--capture='.length) })
+        .runCapture({ win, store, send, drag: { dragStart, dragMove, dragEnd }, dir: capture.slice('--capture='.length) })
         .catch((e) => console.error('[capture]', e))
         .finally(() => app.quit());
     }
@@ -224,7 +287,7 @@ function buildTrayMenu() {
     { label: 'Dynamic Island', enabled: false },
     { type: 'separator' },
     { label: hiddenByUser ? 'Show island' : 'Hide island', click: () => { hiddenByUser = !hiddenByUser; updateVisibility(); refreshTray(); } },
-    { label: 'Move back to top centre', enabled: !!settings.position, click: () => { settings.position = null; saveSettings(); placeWindow(); refreshTray(); } },
+    { label: 'Move back to top centre', enabled: !!settings.position, click: () => goHome() },
     { label: 'Test: show a "done" alert', click: () => store.demo() },
     { type: 'separator' },
     { label: 'Sounds', type: 'checkbox', checked: settings.sounds, click: (i) => { settings.sounds = i.checked; saveSettings(); send('settings', settings); } },
@@ -281,8 +344,9 @@ ipcMain.on('focus-session', (_e, id) => {
   if (s && s.pid) helperSend({ cmd: 'focus', pid: s.pid });
 });
 ipcMain.on('dismiss-session', (_e, id) => store.dismiss(id));
-ipcMain.on('drag-start', () => { if (win) { const [x, y] = win.getPosition(); dragOrigin = { x, y }; } });
-ipcMain.on('drag-move', (_e, d) => dragMove(Number(d.dx) || 0, Number(d.dy) || 0));
+ipcMain.on('drag-start', () => dragStart());
+ipcMain.on('drag-move', (_e, d) => dragMove(Number(d.dx) || 0, Number(d.dy) || 0,
+  { w: Math.max(40, Number(d.w) || 160), h: Math.max(16, Number(d.h) || 34) }));
 ipcMain.on('drag-end', () => dragEnd());
 
 // ------------------------------------------------------------------ lifecycle

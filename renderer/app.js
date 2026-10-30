@@ -59,7 +59,8 @@
     const attention = byState('attention');
     const working = byState('working');
     const done = unseenDone();
-    const m = state.media;
+    // Paused music is quiet: it stays in the hover panel but not on the pill.
+    const m = state.media && state.media.playing ? state.media : null;
     let left = '', text = '', textCls = '', right = '';
 
     if (attention.length) left = sparkWithBadge('attention', 'attention');
@@ -94,7 +95,7 @@
     if (text) return { w: attention.length ? 330 : 310, h: 36 };
     if (left && right) return { w: 210, h: 36 };
     if (left || right) return { w: 160, h: 34 };
-    return { w: 124, h: 30 };
+    return { w: 76, h: 20 };   // quiet: nothing playing, no Claude activity
   }
 
   // ---------------------------------------------------------------- toast
@@ -392,9 +393,10 @@
     if (e.button !== 0 || e.target.closest('button, [data-seek]')) return;
     drag.active = true; drag.moved = false;
     drag.sx = e.screenX; drag.sy = e.screenY;
+    drag.pointerId = e.pointerId;
     island.setPointerCapture(e.pointerId);
   });
-  island.addEventListener('pointermove', (e) => {
+  document.addEventListener('pointermove', (e) => {
     if (!drag.active) return;
     const dx = e.screenX - drag.sx, dy = e.screenY - drag.sy;
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
@@ -405,7 +407,18 @@
       window.island.dragStart();
       if (state.expanded) { state.expanded = false; render(); }
     }
-    window.island.dragMove(dx, dy);
+    window.island.dragMove(dx, dy, island.offsetWidth, island.offsetHeight);
+  });
+  // Main process says the pill bumped a screen edge and is flying home: let go of the drag.
+  window.island.on('drag-cancel', () => {
+    if (!drag.active) return;
+    drag.active = false;
+    drag.moved = false;
+    drag.justDragged = true;
+    setTimeout(() => { drag.justDragged = false; }, 300);
+    island.classList.remove('dragging');
+    if (island.hasPointerCapture(drag.pointerId)) island.releasePointerCapture(drag.pointerId);
+    onLeave();
   });
   function endDrag(e) {
     if (!drag.active) return;
@@ -417,10 +430,13 @@
       setTimeout(() => { drag.justDragged = false; }, 50);
       island.classList.remove('dragging');
       window.island.dragEnd();
+      // If the mouse ended up off the pill, stop catching clicks (mouseleave fired mid-drag and was ignored).
+      setTimeout(() => { if (!overIsland()) onLeave(); }, 260);
     }
   }
-  island.addEventListener('pointerup', endDrag);
-  island.addEventListener('pointercancel', endDrag);
+  // Listen on the whole window: the pill is small and the mouse can outrun it.
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
 
   island.addEventListener('click', (e) => {
     if (drag.justDragged) return;
