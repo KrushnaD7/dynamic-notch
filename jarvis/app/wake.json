@@ -1,0 +1,354 @@
+{
+ "wake": [
+  "hey jarvis",
+  "hi jarvis",
+  "hello jarvis",
+  "okay jarvis",
+  "ok jarvis"
+ ],
+ "commands": {
+  "open notepad": [
+   "open notepad",
+   "notepad kholo"
+  ],
+  "open calculator": [
+   "open calculator",
+   "calculator kholo",
+   "calculator khol do"
+  ],
+  "open youtube": [
+   "open youtube",
+   "youtube kholo",
+   "youtube khol do"
+  ],
+  "youtube search": [
+   "youtube search",
+   "search youtube",
+   "youtube search karo",
+   "youtube search kar do"
+  ],
+  "open chrome": [
+   "open chrome",
+   "chrome kholo"
+  ],
+  "scroll down": [
+   "scroll down",
+   "neeche karo"
+  ],
+  "scroll up": [
+   "scroll up",
+   "upar karo"
+  ],
+  "show numbers": [
+   "show numbers",
+   "numbers dikhao"
+  ],
+  "help": [
+   "what can you do",
+   "help",
+   "tum kya kar sakte ho"
+  ],
+  "sleep": [
+   "go to sleep",
+   "sleep mode"
+  ],
+  "stop": [
+   "stop",
+   "stop listening",
+   "ruko"
+  ],
+  "volume up": [
+   "volume up",
+   "volume badhao",
+   "awaaz badhao",
+   "increase volume",
+   "louder"
+  ],
+  "volume down": [
+   "volume down",
+   "volume kam karo",
+   "awaaz kam karo",
+   "decrease volume",
+   "quieter"
+  ],
+  "mute": [
+   "mute",
+   "mute the sound",
+   "sound off",
+   "awaaz band karo"
+  ],
+  "unmute": [
+   "unmute",
+   "sound on",
+   "unmute the sound"
+  ],
+  "brightness up": [
+   "brightness up",
+   "brightness badhao",
+   "increase brightness"
+  ],
+  "brightness down": [
+   "brightness down",
+   "brightness kam karo",
+   "decrease brightness"
+  ],
+  "next song": [
+   "next song",
+   "next track",
+   "agla gana",
+   "skip song"
+  ],
+  "previous song": [
+   "previous song",
+   "previous track",
+   "pichla gana"
+  ],
+  "pause music": [
+   "pause music",
+   "pause the music",
+   "play music",
+   "resume music",
+   "gana roko"
+  ],
+  "take a screenshot and save it": [
+   "take a screenshot and save it",
+   "take a screenshot",
+   "screenshot lo",
+   "save screenshot"
+  ],
+  "lock the screen": [
+   "lock the screen",
+   "lock the computer",
+   "lock my laptop",
+   "screen lock karo"
+  ],
+  "turn on wifi": [
+   "turn on wifi",
+   "wifi on karo"
+  ],
+  "turn off wifi": [
+   "turn off wifi",
+   "wifi band karo"
+  ],
+  "turn on bluetooth": [
+   "turn on bluetooth",
+   "bluetooth on karo"
+  ],
+  "turn off bluetooth": [
+   "turn off bluetooth",
+   "bluetooth band karo"
+  ],
+  "dark mode": [
+   "dark mode",
+   "turn on dark mode"
+  ],
+  "light mode": [
+   "light mode",
+   "turn on light mode"
+  ],
+  "turn off the screen": [
+   "turn off the screen",
+   "screen off",
+   "screen band karo"
+  ],
+  "show desktop": [
+   "show desktop",
+   "go to desktop",
+   "desktop dikhao",
+   "minimize everything"
+  ],
+  "show open windows": [
+   "show open windows",
+   "task view"
+  ],
+  "start menu": [
+   "start menu",
+   "open start menu"
+  ],
+  "new desktop": [
+   "new desktop"
+  ],
+  "next desktop": [
+   "next desktop"
+  ],
+  "previous desktop": [
+   "previous desktop"
+  ],
+  "close desktop": [
+   "close desktop"
+  ],
+  "notifications": [
+   "notifications",
+   "show notifications"
+  ],
+  "quick settings": [
+   "quick settings",
+   "open quick settings"
+  ],
+  "clipboard history": [
+   "clipboard history",
+   "show clipboard"
+  ],
+  "full screen": [
+   "full screen",
+   "exit full screen",
+   "full screen karo"
+  ],
+  "close window": [
+   "close window",
+   "close this window",
+   "window band karo",
+   "yeh window band karo"
+  ],
+  "minimize window": [
+   "minimize window",
+   "minimize this window",
+   "window minimize karo"
+  ],
+  "maximize window": [
+   "maximize window",
+   "maximize this window",
+   "window maximize karo"
+  ],
+  "snap window left": [
+   "snap window left",
+   "move window to the left"
+  ],
+  "snap window right": [
+   "snap window right",
+   "move window to the right"
+  ],
+  "switch window": [
+   "switch window",
+   "next window",
+   "window badlo"
+  ],
+  "new tab": [
+   "new tab",
+   "naya tab"
+  ],
+  "close tab": [
+   "close tab",
+   "tab band karo"
+  ],
+  "next tab": [
+   "next tab",
+   "agla tab"
+  ],
+  "previous tab": [
+   "previous tab",
+   "pichla tab"
+  ],
+  "go back": [
+   "go back",
+   "peeche jao"
+  ],
+  "go forward": [
+   "go forward"
+  ],
+  "reload page": [
+   "reload page",
+   "refresh the page"
+  ],
+  "scroll to the top": [
+   "scroll to the top"
+  ],
+  "scroll to the bottom": [
+   "scroll to the bottom"
+  ],
+  "copy": [
+   "copy",
+   "copy that"
+  ],
+  "paste": [
+   "paste",
+   "paste it"
+  ],
+  "undo": [
+   "undo"
+  ],
+  "select all": [
+   "select all"
+  ],
+  "open files": [
+   "open files",
+   "open file explorer"
+  ],
+  "open downloads": [
+   "open downloads",
+   "downloads kholo"
+  ],
+  "open documents": [
+   "open documents"
+  ],
+  "open settings": [
+   "open settings",
+   "settings kholo"
+  ],
+  "open task manager": [
+   "open task manager",
+   "task manager"
+  ],
+  "wifi settings": [
+   "wifi settings",
+   "open wifi settings"
+  ],
+  "bluetooth settings": [
+   "bluetooth settings",
+   "open bluetooth settings"
+  ],
+  "display settings": [
+   "display settings"
+  ],
+  "sound settings": [
+   "sound settings"
+  ],
+  "open gmail": [
+   "open gmail",
+   "gmail kholo",
+   "open my email"
+  ],
+  "open github": [
+   "open github"
+  ],
+  "recent projects": [
+   "recent projects",
+   "show my projects"
+  ],
+  "what time is it": [
+   "what time is it",
+   "kitne baje hain",
+   "time kya hua"
+  ],
+  "what is the date": [
+   "what is the date",
+   "aaj ki date kya hai"
+  ],
+  "battery status": [
+   "battery status",
+   "battery kitni hai",
+   "how much battery"
+  ],
+  "pc status": [
+   "pc status",
+   "system status",
+   "laptop ka haal"
+  ],
+  "empty the recycle bin": [
+   "empty the recycle bin"
+  ],
+  "close all windows": [
+   "close all windows",
+   "close everything"
+  ],
+  "shut down the computer": [
+   "shut down the computer",
+   "shut down the laptop",
+   "computer band karo"
+  ],
+  "restart the computer": [
+   "restart the computer",
+   "restart the laptop"
+  ]
+ }
+}
